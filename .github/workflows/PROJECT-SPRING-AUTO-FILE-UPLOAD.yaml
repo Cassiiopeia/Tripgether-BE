@@ -69,21 +69,24 @@ jobs:
       # 2. PR 작성자 또는 실행자 확인
       - name: PR 작성자 또는 실행자 확인
         id: get_actor
+        env:
+          ACTOR: ${{ github.actor }}
+          EV_PULL_REQUEST_USER_LOGIN: ${{ github.event.pull_request.user.login }}
         run: |
           # 이벤트 타입에 따라 actor 결정
           if [ "${{ github.event_name }}" = "pull_request_target" ]; then
             # PR merge 이벤트 - PR 작성자 사용
-            ACTOR="${{ github.event.pull_request.user.login }}"
+            ACTOR="${EV_PULL_REQUEST_USER_LOGIN}"
             PR_NUMBER="${{ github.event.pull_request.number }}"
             echo "🔍 PR 작성자: $ACTOR (PR #$PR_NUMBER)"
           elif [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             # 수동 실행 - 워크플로우 실행자 사용
-            ACTOR="${{ github.actor }}"
+            ACTOR="${ACTOR}"
             PR_NUMBER="manual"
             echo "👤 수동 실행자: $ACTOR"
           else
             # push 이벤트 (fallback, 하위 호환성)
-            ACTOR="${{ github.actor }}"
+            ACTOR="${ACTOR}"
             PR_NUMBER="push"
             echo "📤 Push 실행자: $ACTOR"
           fi
@@ -112,12 +115,17 @@ jobs:
       # 5. 서버에 파일 업로드
       - name: 서버에 파일 업로드
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          BRANCH_REF: ${{ github.ref_name }}
+          TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+          EV_PULL_REQUEST_MERGED_BY_LOGIN_N_A_: ${{ github.event.pull_request.merged_by.login || 'N/A' }}
+          EV_PULL_REQUEST_USER_LOGIN_N_A_: ${{ github.event.pull_request.user.login || 'N/A' }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           password: ${{ secrets.SERVER_PASSWORD }}
           port: 2022
-          envs: TIMESTAMP,SHORT_COMMIT_HASH,BUILD_DATE
+          envs: TIMESTAMP,SHORT_COMMIT_HASH,BUILD_DATE,BRANCH_REF,TRIGGERING_ACTOR,EV_PULL_REQUEST_MERGED_BY_LOGIN_N_A_,EV_PULL_REQUEST_USER_LOGIN_N_A_
           script: |
             set -e
             
@@ -166,15 +174,15 @@ jobs:
                 "event": "${{ github.event_name }}",
                 "repository": "${{ github.repository }}",
                 "owner": "${{ github.repository_owner }}",
-                "branch": "${{ github.ref_name }}",
+                "branch": "${BRANCH_REF}",
                 "commit_hash": "${{ github.sha }}",
                 "short_hash": "$SHORT_COMMIT_HASH",
                 "commit_url": "https://github.com/${{ github.repository }}/commit/${{ github.sha }}",
                 "actor": "${{ steps.get_actor.outputs.ACTOR }}",
                 "pr_number": "${{ steps.get_actor.outputs.PR_NUMBER }}",
-                "pr_author": "${{ github.event.pull_request.user.login || 'N/A' }}",
-                "merged_by": "${{ github.event.pull_request.merged_by.login || 'N/A' }}",
-                "triggering_actor": "${{ github.triggering_actor }}",
+                "pr_author": "${EV_PULL_REQUEST_USER_LOGIN_N_A_}",
+                "merged_by": "${EV_PULL_REQUEST_MERGED_BY_LOGIN_N_A_}",
+                "triggering_actor": "${TRIGGERING_ACTOR}",
                 "build_date": "$BUILD_DATE",
                 "runner_os": "${{ runner.os }}"
               },
@@ -247,7 +255,7 @@ jobs:
             echo "  🎯 프로젝트: ${PROJECT_NAME}"
             echo "  👤 PR 작성자: ${{ steps.get_actor.outputs.ACTOR }}"
             echo "  🔢 PR 번호: #${{ steps.get_actor.outputs.PR_NUMBER }}"
-            echo "  🌿 브랜치: ${{ github.ref_name }}"
+            echo "  🌿 브랜치: ${BRANCH_REF}"
             echo "  📁 저장 경로: /volume1/projects/${PROJECT_NAME}/github_secret/backend/"
             echo "  💾 백업 경로: /volume1/projects/${PROJECT_NAME}/github_secret/backend/$TIMESTAMP/"
             echo "  ⏰ 업로드 시간: $BUILD_DATE"

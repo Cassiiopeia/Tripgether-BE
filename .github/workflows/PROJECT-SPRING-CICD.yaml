@@ -202,11 +202,14 @@ jobs:
       # SSH를 통한 원격 서버 배포 실행
       - name: Deploy
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          BRANCH_REF: ${{ github.ref_name }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           password: ${{ secrets.SERVER_PASSWORD }}
           port: 2022
+          envs: BRANCH_REF
           script: |
             set -e
 
@@ -218,7 +221,7 @@ jobs:
             export PW=${{ secrets.SERVER_PASSWORD }}
 
             # GitHub에서 전달받은 브랜치명
-            BRANCH=${{ github.ref_name }}
+            BRANCH="${BRANCH_REF}"
 
             # 프로젝트 설정
             PROJECT_NAME="${{ env.PROJECT_NAME }}"
